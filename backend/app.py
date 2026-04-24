@@ -2,8 +2,11 @@ from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
+from dotenv import load_dotenv
 import os
 import json
+
+load_dotenv() # Load variables from .env
 
 app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": "*"}})
@@ -76,21 +79,38 @@ def check_alerts(data):
 @app.route("/data", methods=["POST"])
 def receive():
     global latest_data
-    data = request.json
-    alerts = check_alerts(data)
+    data = request.get_json(silent=True)
     
+    if not data:
+        print("[X] ERROR: Received empty or invalid JSON!")
+        return {"error": "Invalid JSON"}, 400
+
+    print(f"[+] DATA RECEIVED: {data}")
+    
+    # Use .get() to avoid errors if a key is missing
+    temp = data.get("temperature", 0)
+    turb = data.get("turbidity", 0)
+    flow = data.get("flow", 0)
+    dist = data.get("distance", 0)
+
+    alerts = []
+    if temp > THRESHOLDS["temperature"]: alerts.append("High Temperature")
+    if turb < THRESHOLDS["turbidity"]: alerts.append("Dirty Water")
+    if flow < THRESHOLDS["flow"]: alerts.append("Low Flow")
+    if dist < THRESHOLDS["distance"]: alerts.append("Low Water Level")
+
     # Save to Database
     new_entry = SensorData(
-        temperature=data.get("temperature"),
-        turbidity=data.get("turbidity"),
-        flow=data.get("flow"),
-        distance=data.get("distance"),
+        temperature=temp,
+        turbidity=turb,
+        flow=flow,
+        distance=dist,
         alerts=",".join(alerts)
     )
     db.session.add(new_entry)
     db.session.commit()
 
-    # Local JSON Backup (for auditing/legacy support)
+    # Local JSON Backup
     try:
         saved_data = []
         json_path = os.path.join(os.path.dirname(__file__), "..", "blockchain_data.json")
@@ -109,7 +129,18 @@ def receive():
 
 @app.route("/data", methods=["GET"])
 def get_data():
-    return jsonify(latest_data)
+    latest_entry = SensorData.query.order_by(SensorData.timestamp.desc()).first()
+    if latest_entry:
+        return jsonify(latest_entry.to_dict())
+    
+    # If database is totally empty, return a safe "empty" structure
+    return jsonify({
+        "temperature": 0,
+        "turbidity": 0,
+        "flow": 0,
+        "distance": 0,
+        "alerts": []
+    })
 
 @app.route("/history", methods=["GET"])
 def get_history():

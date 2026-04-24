@@ -317,6 +317,12 @@
         if (!res.ok) throw new Error("Network response was not ok");
         const data = await res.json();
         
+        // Safety check: If data is empty, don't update
+        if (!data || Object.keys(data).length === 0) {
+            console.log("Waiting for data...");
+            return;
+        }
+
         document.getElementById("connection-status").classList.remove("offline");
         document.getElementById("status-text").innerText = "Live Monitoring Dashboard";
         lastUpdate = Date.now();

@@ -6,8 +6,7 @@
 // WiFi
 const char* ssid = "POCOX6PRO5G";
 const char* password = "q1111111";
-// UPDATE THIS: Change to your Render URL after deploying (e.g., https://your-app.onrender.com/data)
-const char* serverUrl = "http://10.124.58.105:8000/data"; 
+const char* serverUrl = "https://aquaconnect.onrender.com/data"; 
 
 // DS18B20
 #define ONE_WIRE_BUS D2
@@ -67,7 +66,8 @@ void loop() {
   Serial.println("Sending data...");
 
   if (WiFi.status() == WL_CONNECTED) {
-    WiFiClient client;
+    WiFiClientSecure client;
+    client.setInsecure(); // Skip certificate verification for Render
     HTTPClient http;
 
     http.begin(client, serverUrl);
@@ -80,8 +80,19 @@ void loop() {
     json += "\"distance\":" + String(distance);
     json += "}";
 
-    http.POST(json);
+    int httpResponseCode = http.POST(json);
+    
+    if (httpResponseCode > 0) {
+      Serial.print("Data sent successfully! Response code: ");
+      Serial.println(httpResponseCode);
+    } else {
+      Serial.print("Error sending data. Code: ");
+      Serial.println(httpResponseCode);
+    }
+    
     http.end();
+  } else {
+    Serial.println("WiFi Disconnected!");
   }
 
   delay(2000);
